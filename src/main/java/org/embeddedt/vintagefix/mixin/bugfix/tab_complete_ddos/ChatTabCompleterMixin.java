@@ -30,12 +30,12 @@ public abstract class ChatTabCompleterMixin extends TabCompleter {
 
     private static final int MAX_COMPLETIONS_SHOWN = 100;
 
-    @Redirect(method = "complete", at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"))
+    @Redirect(method = "complete", at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), require = 0)
     private Iterator<String> getSubCompletions(List<String> completions) {
         return completions.subList(0, Math.min(MAX_COMPLETIONS_SHOWN, completions.size())).iterator();
     }
 
-    @Inject(method = "complete", at = @At("RETURN"))
+    @Inject(method = "complete", at = @At("RETURN"), require = 0)
     private void printAbridgedMessage(CallbackInfo ci) {
         if(this.completions.size() > MAX_COMPLETIONS_SHOWN) {
             this.client.ingameGUI.getChatGUI().printChatMessageWithOptionalDeletion(new TextComponentString("(only first " + MAX_COMPLETIONS_SHOWN + " shown)"), 2);
