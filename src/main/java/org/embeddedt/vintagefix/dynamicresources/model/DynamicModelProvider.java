@@ -18,6 +18,7 @@ import org.embeddedt.vintagefix.core.MixinConfigPlugin;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class DynamicModelProvider implements IRegistry<ResourceLocation, IModel> {
@@ -132,6 +133,15 @@ public class DynamicModelProvider implements IRegistry<ResourceLocation, IModel>
             }
         }
 
+        // Only substitute a sibling variant when the requested variant genuinely does not exist. Any earlier and this
+        // would hijack item models: every block item requests <block>#inventory, which is not a blockstate variant, so
+        // it would be rendered with one of the block's variants instead of models/item/<name>.json.
+        if(model == null && location instanceof ModelResourceLocation
+                && blockStateException instanceof DynamicModelLoadFailException
+                && !"inventory".equals(((ModelResourceLocation)location).getVariant())) {
+            model = loadMissingVariantFallback((ModelResourceLocation)location);
+        }
+
         if(model == null) {
             ModelLoaderRegistry.LoaderException theException = new ModelLoaderRegistry.LoaderException("Model loading failure for " + location);
             if(blockStateException != null)
@@ -161,6 +171,60 @@ public class DynamicModelProvider implements IRegistry<ResourceLocation, IModel>
         public synchronized Throwable fillInStackTrace() {
             return this;
         }
+    }
+
+    private final Set<String> warnedFallbackNamespaces = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+
+    private static int variantMatchScore(String wanted, String candidate) {
+        String[] wantedParts = wanted.split(",");
+        Set<String> candidateParts = new HashSet<>(Arrays.asList(candidate.split(",")));
+        int score = 0;
+        for (String part : wantedParts) {
+            if (candidateParts.contains(part))
+                score++;
+        }
+        return score;
+    }
+
+    @Nullable
+    private IModel loadMissingVariantFallback(ModelResourceLocation requested) {
+        ResourceLocation blockKey = new ResourceLocation(requested.getNamespace(), requested.getPath());
+        Collection<ModelResourceLocation> siblings = ModelLocationInformation.validVariantsForBlock.get(blockKey);
+        if (siblings == null || siblings.isEmpty()) {
+            return null;
+        }
+        List<ModelResourceLocation> sorted = new ArrayList<>(siblings);
+        String wanted = requested.getVariant();
+        sorted.sort((a, b) -> {
+            int sa = variantMatchScore(wanted, a.getVariant());
+            int sb = variantMatchScore(wanted, b.getVariant());
+            if (sa != sb)
+                return Integer.compare(sb, sa);
+            return a.toString().compareTo(b.toString());
+        });
+        int attempts = 0;
+        for (ModelResourceLocation sibling : sorted) {
+            if (sibling.equals(requested)) {
+                continue;
+            }
+            if (++attempts > 16) {
+                break;
+            }
+            try {
+                // Go through our own loader so custom loaders, aliases and the model cache are respected, and treat a
+                // sibling that is missing too like any other failed candidate.
+                IModel candidate = loadModel(sibling, new LinkedHashSet<>());
+                if (warnedFallbackNamespaces.add(requested.getNamespace())) {
+                    VintageFix.LOGGER.warn("Using fallback variant {} for missing variant {}", sibling, requested);
+                }
+                return candidate;
+            } catch (DynamicModelLoadFailException ignored) {
+                // sibling does not exist either, try another one
+            } catch (ModelLoaderRegistry.LoaderException e) {
+                VintageFix.LOGGER.debug("Failed loading fallback variant {} for {}", sibling, requested, e);
+            }
+        }
+        return null;
     }
 
     private IModel loadModel(ResourceLocation location, Set<ResourceLocation> loadStack) throws ModelLoaderRegistry.LoaderException {
