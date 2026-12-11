@@ -115,12 +115,14 @@ public class DynamicBakedModelProvider extends RegistrySimple<ModelResourceLocat
             return bakedModel;
         }
 
-        Throwable mException = null;
         IModel model = null;
         try {
             model = modelProvider.getObject(location);
-        } catch(Throwable e) {
-            mException = e;
+        } catch(Throwable t) {
+            // DynamicModelProvider already logs ordinary load failures. Errors are different: they never reach the
+            // rate-limited model error path reliably, so keep a trace of them instead of discarding them.
+            if(!(t instanceof Exception))
+                LOGGER.error("Unexpected error loading model {}", location, t);
         }
 
         if(model == null) {
@@ -130,13 +132,7 @@ public class DynamicBakedModelProvider extends RegistrySimple<ModelResourceLocat
             if(event.bakedModel != missingModel)
                 return event.bakedModel;
 
-            if(ModelLocationInformation.canLogError(location.getNamespace())) {
-                if(!ModelLocationInformation.DEBUG_MODEL_LOAD)
-                    LOGGER.error("Error occured while loading model {}", location);
-                else {
-                    LOGGER.error("Failed to load model {}", location, mException);
-                }
-            }
+            // DynamicModelProvider already logs load failures.
         } else {
             try {
                 return bakeAndCheckTextures(location, model, DefaultVertexFormats.ITEM);
