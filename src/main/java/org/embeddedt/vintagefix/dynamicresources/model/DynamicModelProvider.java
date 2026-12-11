@@ -127,7 +127,7 @@ public class DynamicModelProvider implements IRegistry<ResourceLocation, IModel>
                         }
                     }
                 } catch(Throwable e2) {
-                    normalException = e;
+                    normalException = e2;
                 }
             }
         }
