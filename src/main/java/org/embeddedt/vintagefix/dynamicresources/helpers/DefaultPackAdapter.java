@@ -64,7 +64,7 @@ public class DefaultPackAdapter implements ResourcePackHelper.Adapter<DefaultRes
                 List<String> newList = ImmutableList.of();
                 URI uri = null;
                 try {
-                    if(Objects.equals(url.getProtocol(), "file")) {
+                    if(Objects.equals(protocol, "file")) {
                         Path dirPath = Paths.get(url.toURI());
                         if(Files.isDirectory(dirPath)) {
                             newList = walkAssets(dirPath.resolve("assets"), filter);
@@ -73,7 +73,8 @@ public class DefaultPackAdapter implements ResourcePackHelper.Adapter<DefaultRes
                             continue;
                         }
                     }
-                    uri = new URI("jar:" + url.toString());
+                    // A jar: URL is already a filesystem URI; file: URLs need the jar: prefix.
+                    uri = Objects.equals(protocol, "jar") ? url.toURI() : new URI("jar:" + url.toString());
                     boolean needClose = false;
                     FileSystem fs;
                     try {
