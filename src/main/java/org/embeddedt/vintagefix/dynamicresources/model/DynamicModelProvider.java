@@ -220,7 +220,7 @@ public class DynamicModelProvider implements IRegistry<ResourceLocation, IModel>
                 return candidate;
             } catch (DynamicModelLoadFailException ignored) {
                 // sibling does not exist either, try another one
-            } catch (ModelLoaderRegistry.LoaderException e) {
+            } catch (ModelLoaderRegistry.LoaderException | RuntimeException e) {
                 VintageFix.LOGGER.debug("Failed loading fallback variant {} for {}", sibling, requested, e);
             }
         }
